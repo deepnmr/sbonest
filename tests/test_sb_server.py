@@ -206,6 +206,12 @@ def check_upload_validation():
         ('data named like the checkpoint', {**config, 'datasets': ['fit_checkpoint']}, ['fit_checkpoint'], None),
         ('reserved waveform name', config, datasets, 'check.log'),
         ('waveform equals data name', config, datasets, datasets[0]),
+        ('datasets sharing a file name',
+         {**config, 'datasets': ['600MHz/profile.txt', '800MHz/profile.txt']}, ['profile.txt'], None),
+        ('datasets differing only in case',
+         {**config, 'datasets': ['a/Profile.txt', 'b/profile.txt']}, ['Profile.txt'], None),
+        ('uploads differing only in case', config, [*datasets, datasets[0].upper()], None),
+        ('reserved name in another case', {**config, 'datasets': ['Fit.log']}, ['Fit.log'], None),
     ]
     for label, cfg, names, waveform in cases:
         before = set(os.listdir(JOBS))
@@ -224,6 +230,35 @@ def check_upload_validation():
     assert set(os.listdir(JOBS)) - before == {job_dir.name}
     assert json.loads((job_dir / 'check.json').read_text())['valid'] is False
     assert (job_dir / 'check.log').exists()
+
+
+def check_unicode_names():
+    """Names in other scripts stay distinct, load in the preflight and download; paths stay confined."""
+    import unicodedata
+    from urllib.parse import quote
+
+    folder = Path(tempfile.mkdtemp(prefix='sbonest-web-unicode-'))
+    path = write_synthetic(folder, {'A1': (15., 285.), 'G2': (15., 285.), 'S3': (15., 285.)})
+    config = json.loads(path.read_text())
+    contents = [(folder / name).read_bytes() for name in config['datasets']]
+    names = [f'단백질_{i}가.txt' for i in range(len(contents))]
+    # macOS may send decomposed names; the configuration holds composed ones.
+    config['datasets'] = [f'자료/{name}' for name in names]
+    client = sb_server.app.test_client()
+    response = client.post('/jobs', content_type='multipart/form-data', data={
+        'config': (io.BytesIO(json.dumps(config).encode()), 'fit.json'),
+        'data': [(io.BytesIO(content), unicodedata.normalize('NFD', name))
+                 for name, content in zip(names, contents)]})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    body = response.get_json()
+    assert body['check']['valid'], body['check']
+    assert json.loads((JOBS / body['job_id'] / 'config.json').read_text())['datasets'] == names
+    for name, content in zip(names, contents):
+        download = client.get(f"/jobs/{body['job_id']}/files/{quote(name)}")
+        assert download.status_code == 200 and download.data == content, name
+    for name, safe in (('../../etc/passwd', 'etc_passwd'), ('..\\나.txt', '나.txt'), ('my data 25Hz.txt', 'my_data_25Hz.txt'),
+                       ('a\0<b>.txt', 'ab.txt'), ('..', ''), ('/', '')):
+        assert sb_server._safe_name(name) == safe, (name, sb_server._safe_name(name))
 
 
 def check_running_archive():
@@ -257,6 +292,7 @@ if __name__ == '__main__':
     check_running_archive()
     check_rejections()
     check_upload_validation()
+    check_unicode_names()
     check_workflow()
     check_analyses_token_and_expiry()
     print('PASS: web runner upload, preflight, background fit, resume, report, preview, archive, analyses, token and expiry')
