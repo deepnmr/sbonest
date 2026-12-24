@@ -18,15 +18,16 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
 import sys
 import threading
 import time
+import unicodedata
 
 from flask import Flask, abort, jsonify, render_template_string, request, send_from_directory
-from werkzeug.utils import secure_filename
 
 BASE_DIR = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("SBONEST_JOBS_DIR", BASE_DIR / "SB_JOBS"))
@@ -66,6 +67,18 @@ def _job_dir(job_id):
     if folder.parent != JOBS_DIR.resolve() or not folder.is_dir():
         abort(404, "Unknown job")
     return folder
+
+
+def _safe_name(name):
+    """Return a single path component for name; letters of any script are kept, composed (NFC)."""
+    text = unicodedata.normalize("NFC", str(name)).replace("/", " ").replace("\\", " ")
+    return re.sub(r"[^\w.-]", "", "_".join(text.split())).strip("._")
+
+
+def _repeated_names(names):
+    """Names used more than once, ignoring case as macOS and Windows file systems do."""
+    keys = [name.casefold() for name in names]
+    return sorted({name for name, key in zip(names, keys) if keys.count(key) > 1})
 
 
 def _python_command(folder, script, *args):
@@ -314,19 +327,23 @@ def create_job():
         return jsonify({"error": str(exc)}), 400
     uploaded = {}
     for item in data_files:
-        name = secure_filename(item.filename)
-        if not name or name in uploaded:
+        name = _safe_name(item.filename)
+        if not name or _repeated_names([*uploaded, name]):
             return jsonify({"error": f"Invalid or duplicate data file name: {item.filename}"}), 400
         uploaded[name] = item
-    expected = [secure_filename(Path(str(p)).name) for p in config["datasets"]]
+    expected = [_safe_name(Path(str(p)).name) for p in config["datasets"]]
+    repeated = _repeated_names(expected)
+    if repeated:
+        return jsonify({"error": "Several configuration datasets have the same file name: " + ", ".join(repeated)
+                                 + "; give each data file a distinct name"}), 400
     missing = [name for name in expected if name not in uploaded]
     if missing:
         return jsonify({"error": "Configuration datasets not uploaded: " + ", ".join(missing)}), 400
     waveform = request.files.get("waveform")
-    wname = secure_filename(waveform.filename) if waveform is not None and waveform.filename else None
-    if any(name in RESERVED_NAMES for name in [*uploaded, *([wname] if wname else [])]):
+    wname = _safe_name(waveform.filename) if waveform is not None and waveform.filename else None
+    if any(name.casefold() in RESERVED_NAMES for name in [*uploaded, *([wname] if wname else [])]):
         return jsonify({"error": "File names reserved by the runner: " + ", ".join(sorted(RESERVED_NAMES))}), 400
-    if wname and wname in uploaded:
+    if wname and _repeated_names([*uploaded, wname]):
         return jsonify({"error": f"Waveform name collides with a data file: {wname}"}), 400
     workers = request.form.get("workers", "1")
     try:
@@ -505,7 +522,7 @@ def list_jobs():
 def download(job_id, filename):
     """Serve one file from inside a job directory."""
     folder = _job_dir(job_id)
-    safe = secure_filename(Path(filename).name)
+    safe = _safe_name(Path(filename).name)
     if not safe or safe != filename or not (folder / safe).is_file():
         abort(404)
     return send_from_directory(folder, safe, as_attachment=True)

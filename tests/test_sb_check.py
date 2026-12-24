@@ -156,9 +156,20 @@ def check_missing_sideband_keys():
         assert 'KeyError' not in text, text
 
 
+def check_repeated_dataset_warning():
+    # A file listed twice is valid input, but its points are counted twice.
+    cfg = small_config(Path(tempfile.mkdtemp(prefix='sbonest-check-repeat-')) / 'outputs')
+    assert not any('same file' in w for w in sbfit.check_config(cfg)['warnings'])
+    cfg['datasets'][1] = cfg['datasets'][0]
+    summary = sbfit.check_config(cfg)
+    assert summary['valid'], summary['errors']
+    repeated = [w for w in summary['warnings'] if 'same file' in w]
+    assert len(repeated) == 1 and summary['datasets'][0]['path'] in repeated[0], summary['warnings']
+
+
 if __name__ == '__main__':
     for check in (check_optional_validation_before_fit, check_preflight_summary_and_no_outputs,
                   check_prepare_freshness_and_validation, check_invalid_names_bounds_and_cli,
-                  check_missing_sideband_keys):
+                  check_missing_sideband_keys, check_repeated_dataset_warning):
         check()
         print('PASS', check.__name__)

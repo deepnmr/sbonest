@@ -43,6 +43,7 @@ check and fit commands if only numerical outputs are needed.
 fields/RF, free/fixed parameters, initial values, bounds and output conflicts.
 It exits nonzero for invalid settings or conflicts. It writes no files and does
 not run an optimizer, although an initialization grid may evaluate the model.
+It warns when two datasets read the same file, because those points are counted twice.
 Optional analyses are validated before fitting. This checks preparation, not
 convergence or identifiability; do it before creating a new run's outputs.
 
@@ -1316,6 +1317,12 @@ chosen worker count, resume an interrupted job through its checkpoint, and
 regenerate reports; the page polls the job status (process state, checkpoint
 records, result summary, log tail) and links to every output for download. Only
 files inside a job directory are served.
+
+A job keeps its files in one folder, so every dataset needs its own file name:
+`600MHz/profile.txt` and `800MHz/profile.txt` in one configuration are rejected,
+as are names that differ only in letter case. Rename the files and the
+`datasets` entries first. Letters of any script, such as Korean, are kept in
+file names; spaces become underscores and other punctuation is removed.
 
 The upload form also accepts optional analyses that are written into `init`:
 random restarts with a seed, a kex profile grid, profile intervals for kex/pB

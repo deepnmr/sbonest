@@ -4,6 +4,17 @@ All notable changes to SBONEST. Versions follow `pyproject.toml`; dates are Asia
 
 ## Unreleased
 
+- Web runner uploads: a configuration whose datasets share a file name
+  (`600MHz/profile.txt` and `800MHz/profile.txt`) gets HTTP 400; before, both
+  datasets silently read the one uploaded file. Names that differ only in letter
+  case are rejected too, and Korean and other non-ASCII file names are kept
+  instead of being reduced to their ASCII part (manual 15).
+- `--check` warns when several datasets read the same file, because its points
+  are then counted more than once.
+- Bruker import refuses an unknown byte order (`BYTORDP`), a `2rr` file whose
+  length is not exactly the expected one, and zero `SW_p`, zero `SF` or
+  non-finite `OFFSET`; before, such data could load with wrong intensities or a
+  wrong ppm axis (PR #23).
 - New study `scripts/compare_field_seeds.py` and its archived 100-seed run
   `results/field_seeds_20261123/`: at 800 MHz the RF-matched ONEST Matrix model
   is displaced by +1.44 ± 0.10 s⁻¹ in kex (paired difference to SBONEST
