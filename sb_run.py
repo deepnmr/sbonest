@@ -80,6 +80,11 @@ def check_config(config, config_dir=".", *, no_pdf=False, identifiability=False,
                 "proton_field_mhz": float(model.decoupling[i]["h_larmor_mhz"]),
                 "nominal_v1n_hz": float(model.dataset.v1s[i]),
             })
+        paths = [row["path"] for row in summary["datasets"]]
+        for path in sorted({path for path in paths if paths.count(path) > 1}):
+            indices = ", ".join(str(i) for i, other in enumerate(paths) if other == path)
+            summary["warnings"].append(
+                f"Datasets {indices} read the same file, so its points are counted more than once: {path}")
         summary["waveforms"] = sorted({str((Path(config_dir) / d["waveform_json"]).resolve())
                                        for d in model.decoupling if "waveform_json" in d})
         vary = model.init_config().get("vary", model.parameter_names)
