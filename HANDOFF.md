@@ -72,6 +72,13 @@ branch head; CI passed on PR #19 and on its merge commit.
   (`mkdocs.yml`, `.github/workflows/docs.yml`, GitHub Pages enabled with
   workflow builds, https://gohyang-matzip.github.io/sbonest/), and
   `scripts/compare_field_seeds.py` with `results/field_seeds_20261123/`.
+- PR #23 (2026-12-12): `sb_import.py` refuses unknown `BYTORDP`, a wrong `2rr`
+  byte count and invalid `SW_p`/`SF`/`OFFSET` (`tests/test_sb_import.py`).
+- Branch `fix/web-upload-names` (2026-12-24): the web runner rejects datasets
+  that share a file name and keeps non-ASCII names (`sb_server._safe_name`;
+  `tests/test_sb_server.py::check_upload_validation`, `check_unicode_names`);
+  `--check` warns when datasets read the same file
+  (`tests/test_sb_check.py::check_repeated_dataset_warning`).
 
 ## Round 3 proposals: status
 
